@@ -1,5 +1,7 @@
 from pathlib import Path
-import shutil
+import os
+import cloudinary
+import cloudinary.uploader
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Form, Header
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -61,20 +63,58 @@ def create_item(
 ):
     if item_type not in ("lost", "found"):
         raise HTTPException(400, "Type must be lost or found")
+
     image_path = None
+
     if image and image.filename:
         suffix = Path(image.filename).suffix.lower()
+
         if suffix not in {".png", ".jpg", ".jpeg", ".webp"}:
             raise HTTPException(400, "Image must be PNG, JPG or WEBP")
-        safe_name = f"user{user.id}_{len(list(UPLOADS.iterdir()))}{suffix}"
-        target = UPLOADS / safe_name
-        with target.open("wb") as out:
-            shutil.copyfileobj(image.file, out)
-        image_path = f"/uploads/{safe_name}"
-    item = models.Item(user_id=user.id, item_type=item_type, title=title.strip(),
-        category=category.strip(), description=description.strip(), location=location.strip(),
-        event_date=event_date, image_path=image_path)
-    db.add(item); db.commit(); db.refresh(item)
+
+        cloud_name = os.getenv("CLOUDINARY_CLOUD_NAME")
+        api_key = os.getenv("CLOUDINARY_API_KEY")
+        api_secret = os.getenv("CLOUDINARY_API_SECRET")
+
+        if not all([cloud_name, api_key, api_secret]):
+            raise HTTPException(503, "Image storage is not configured")
+
+        try:
+            cloudinary.config(
+                cloud_name=cloud_name,
+                api_key=api_key,
+                api_secret=api_secret,
+                secure=True
+            )
+
+            image.file.seek(0)
+
+            result = cloudinary.uploader.upload(
+                image.file,
+                folder="findback/items",
+                resource_type="image"
+            )
+
+            image_path = result["secure_url"]
+
+        except Exception:
+            raise HTTPException(502, "Image upload failed. Please try again.")
+
+    item = models.Item(
+        user_id=user.id,
+        item_type=item_type,
+        title=title.strip(),
+        category=category.strip(),
+        description=description.strip(),
+        location=location.strip(),
+        event_date=event_date,
+        image_path=image_path
+    )
+
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+
     return {"message": "Report created", "id": item.id}
 
 @app.get("/api/items")
