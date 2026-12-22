@@ -16,7 +16,7 @@ A runnable MVP built with FastAPI, SQLite, and a simple HTML/CSS/JavaScript fron
 3. Activate the environment.
 4. `pip install -r requirements.txt`
 5. `uvicorn app.main:app --reload`
-6. Open http://127.0.0.1:8000
+6. Open(https://findback-lost-and-found.onrender.com/)
 
 The SQLite database and uploads directory are created automatically.
 This is a college-project MVP, not a production identity or ownership-verification service.
